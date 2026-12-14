@@ -122,12 +122,14 @@ Each example below is used as the value for the `filters` key in the JSON reques
 
 #### 5. User Profiles that were most recently active more than 7 days ago
 
+Days are 24-hour blocks counted from the time of the request. Users with no `last_seen_at` don't match. See [rolling date filters](/concepts/filters#rolling-date-filters) for the other operators: `lt-days-ago` (in the last X days), `lt-days-ahead` (in the next X days) and `gt-days-ahead` (more than X days from now).
+
 ```json
 [
   {
     "kind": "property",
     "prop": "last_seen_at",
-    "op": "gt-d",
+    "op": "gt-days-ago",
     "value": 7
   }
 ]
