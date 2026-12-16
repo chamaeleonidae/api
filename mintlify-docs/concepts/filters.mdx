@@ -3,6 +3,16 @@ title: "Segmentation Filter Expressions"
 description: "A filter expression is a codified query used for user segmentation, containing a combination of keys and values that instruct the query builder."
 ---
 
+<Note>
+**Changed December 2026**
+
+- Creating or updating a [Segment](/apis/segments) with a decimal day count, such as `0.5`, now returns a `422` on every account.
+- Four new operators match rolling date windows: `lt-days-ago`, `lt-days-ahead`, `gt-days-ago` and `gt-days-ahead`.
+- On accounts with the new date filters enabled, `gt-d` on `property` filters no longer matches future timestamps, and `lt-d` no longer matches profiles with no value.
+
+See [rolling date filters](#rolling-date-filters) for the details.
+</Note>
+
 ------
 
 
