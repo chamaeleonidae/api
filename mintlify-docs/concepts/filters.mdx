@@ -3,6 +3,16 @@ title: "Segmentation Filter Expressions"
 description: "A filter expression is a codified query used for user segmentation, containing a combination of keys and values that instruct the query builder."
 ---
 
+<Note>
+**Changed December 2026**
+
+- Creating or updating a [Segment](/apis/segments) with a decimal day count, such as `0.5`, now returns a `422` on every account.
+- Four new operators match rolling date windows: `lt-days-ago`, `lt-days-ahead`, `gt-days-ago` and `gt-days-ahead`.
+- On accounts with the new date filters enabled, `gt-d` on `property` filters no longer matches future timestamps, and `lt-d` no longer matches profiles with no value.
+
+See [rolling date filters](#rolling-date-filters) for the details.
+</Note>
+
 ------
 
 
@@ -38,8 +48,12 @@ Not all combinations of keys and values will work, see the other subsections for
 | `ne`     | Not equal to                                                                                                |
 | `gt`     | Greater than (number, string or specific timestamp)                                                         |
 | `lt`     | Less than                                                                                                   |
-| `gt-d`   | Greater than when the value is treated as a number of days in the past (timestamp is newer than X days ago) |
-| `lt-d`   | Less than when the value is treated as a number of days in the past (timestamp is older than X days ago)    |
+| `gt-d`   | Greater than when the value is treated as a number of days in the past (timestamp is newer than X days ago). See [rolling date filters](#rolling-date-filters) for accounts with the new date filters enabled |
+| `lt-d`   | Less than when the value is treated as a number of days in the past (timestamp is older than X days ago). See [rolling date filters](#rolling-date-filters) for accounts with the new date filters enabled |
+| `lt-days-ago`   | Timestamp is less than X days before now (in the last X days, never in the future)                  |
+| `lt-days-ahead` | Timestamp is less than X days after now (in the next X days, never in the past)                     |
+| `gt-days-ago`   | Timestamp is more than X days before now                                                            |
+| `gt-days-ahead` | Timestamp is more than X days after now                                                             |
 | `in`     | Contains (i.e. one string is contained within another)                                                      |
 | `in-i`   | Contains (case-insensitive)                                                                                 |
 | `nin`    | Not contains                                                                                                |
@@ -50,6 +64,49 @@ Not all combinations of keys and values will work, see the other subsections for
 | `nin-a`  | The property is an Array, is this value *Excluded* from the list                                            |
 
 Not all combinations of kinds and operators will work, see the other subsections for specific definitions and usage
+
+<a id="rolling-date-filters"></a>
+## Rolling date filters
+
+The `lt-days-ago`, `lt-days-ahead`, `gt-days-ago` and `gt-days-ahead` operators match a timestamp property against a window that moves with the current time. They work on `property` filters for both users and companies.
+
+- **Days are 24-hour blocks counted from the moment of the request.** `"value": "3"` means 72 hours, not three calendar days.
+- **The value must be a whole number of days.** The `lt-` operators need `1` or more; the `gt-` operators accept `0`. Any other value, including a decimal such as `"0.5"`, returns a `422`.
+- **A profile with no value for the property never matches.** To find those profiles, use `nx`.
+
+With *h* as the property's timestamp minus now, in days (6 hours ago is −0.25):
+
+| Operator        | Matches          | Example with `"value": "3"`           |
+|-----------------|------------------|---------------------------------------|
+| `lt-days-ago`   | −X &lt; h ≤ 0    | In the last 72 hours                  |
+| `lt-days-ahead` | 0 ≤ h &lt; X     | In the next 72 hours                  |
+| `gt-days-ago`   | h &lt; −X        | Earlier than 72 hours ago             |
+| `gt-days-ahead` | h &gt; X         | Later than 72 hours from now          |
+
+"Less than X" and "more than X" in the same direction split at the same instant, so together they cover every date. Combine two of them to describe a range: "between 3 and 10 days ago" is `gt-days-ago` 3 **and** `lt-days-ago` 10.
+
+### How `gt-d` and `lt-d` read on accounts with the new date filters
+
+These operators are accepted on every account. On accounts that have the new date filters enabled, `gt-d` and `lt-d` on `property` filters are also read as the operator with the same cutoff:
+
+| Filter     | Account without the new date filters                         | Account with the new date filters                                        |
+|------------|--------------------------------------------------------------|--------------------------------------------------------------------------|
+| `gt-d` X   | Timestamps after X days ago, **including future timestamps** | Read as `lt-days-ago` X: the last X days only, no future timestamps      |
+| `lt-d` X   | Timestamps before X days ago, **plus profiles with no value** | Read as `gt-days-ago` X: profiles with no value no longer match         |
+| Decimal X, such as `gt-d` `"0.5"` | Read as a fraction of a day           | `422`: the filter needs a whole number of days                           |
+
+This applies wherever a filter is read: [searching profiles](/apis/profiles-search) and companies, survey response filters, exports, and [imports](/apis/imports) that tag, untag or delete by filter. It applies to saved [Segments](/apis/segments) too, so the API, dashboard counts and live targeting agree.
+
+`gt-d` and `lt-d` keep their current meaning everywhere else: on `event` filters, and in the `cond` of `tour`, `survey` and `embed` filters.
+
+### Whole numbers of days when saving a Segment
+
+On every account, creating or updating a [Segment](/apis/segments) returns a `422` when a day count is not a whole number. This covers:
+
+- `gt-d`, `lt-d` and the four rolling date operators on `property` filters
+- the `int` of a `tour`, `survey` or `embed` filter whose `cond` is `gt-d` or `lt-d`
+
+Searching profiles without saving a Segment is unchanged on accounts without the new date filters: a decimal `gt-d` or `lt-d` value is still read as a fraction of a day.
 
 ## Examples
 
@@ -92,6 +149,28 @@ Subtract X days from the current time and look for `last_seen_at` values that ar
   "prop":"last_seen_at",
   "op":"lt-d",
   "value":"7"
+}
+```
+
+The same filter with a rolling date operator. Unlike `lt-d` on an account without the new date filters, it does not match users with no `last_seen_at`:
+
+```json
+{
+  "kind": "property",
+  "prop":"last_seen_at",
+  "op":"gt-days-ago",
+  "value":"7"
+}
+```
+
+#### User's trial ends in the next 14 days
+
+```json
+{
+  "kind": "property",
+  "prop": "trial_ends_at",
+  "op": "lt-days-ahead",
+  "value": "14"
 }
 ```
 
